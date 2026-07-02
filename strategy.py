@@ -35,20 +35,14 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         super().__init__(*args, **kwargs)
 
         def cfg(path: str, default: Any) -> Any:
-            if isinstance(self.config, dict):
-                cursor: Any = self.config
-                for key in path.split("."):
-                    if not isinstance(cursor, dict):
-                        return default
-                    cursor = cursor.get(key)
-                    if cursor is None:
-                        return default
-                return cursor
-            cursor = self.config
+            cursor: Any = self.config
             for key in path.split("."):
-                if not hasattr(cursor, key):
-                    return default
-                cursor = getattr(cursor, key)
+                if isinstance(cursor, dict):
+                    cursor = cursor.get(key)
+                else:
+                    if not hasattr(cursor, key):
+                        return default
+                    cursor = getattr(cursor, key)
                 if cursor is None:
                     return default
             return cursor

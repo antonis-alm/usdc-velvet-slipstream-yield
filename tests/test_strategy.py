@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from almanak.framework.cli._strategy_config import DictConfigWrapper
 from almanak.framework.data import DataSourceUnavailable
 from almanak.framework.teardown import TeardownMode
 from strategy import UsdcVelvetSlipstreamYieldStrategy
@@ -281,6 +282,33 @@ def test_on_intent_executed_tracks_position_and_timestamps(strategy: UsdcVelvetS
     strategy.on_intent_executed(close_intent, success=True, result=SimpleNamespace())
     assert strategy._position_id is None
     assert strategy._last_exit_at is not None
+
+
+def test_reads_nested_config_from_dict_config_wrapper(config: dict) -> None:
+    custom = dict(config)
+    custom["sizing"] = {
+        "max_portfolio_allocation_pct": 77,
+        "target_initial_allocation_pct": 66,
+        "rebalance_band_pct": 9,
+    }
+    custom["exit"] = {
+        "take_profit_reward_harvest_interval_hours": 12,
+        "exit_if_total_apy_below_pct": 35,
+        "exit_if_reward_apy_below_pct": 20,
+        "cooldown_after_exit_hours": 3,
+    }
+
+    wrapped = DictConfigWrapper(custom)
+    strategy = UsdcVelvetSlipstreamYieldStrategy(
+        config=wrapped,
+        chain="base",
+        wallet_address="0x" + "3" * 40,
+    )
+
+    assert strategy.target_initial_allocation_pct == Decimal("66")
+    assert strategy.max_portfolio_allocation_pct == Decimal("77")
+    assert strategy.rebalance_band_pct == Decimal("9")
+    assert strategy.cooldown_after_exit_hours == 3
 
 
 def test_persistent_state_round_trip(config: dict) -> None:
