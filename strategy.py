@@ -136,9 +136,11 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         ) as exc:
             return Intent.hold(reason=f"Market data unavailable: {exc}")
 
-        ratio = quote_price / base_price if base_price > 0 else Decimal("0")
-        self._record_ratio(now, ratio)
+        divergence_ratio = quote_price / base_price if base_price > 0 else Decimal("0")
+        self._record_ratio(now, divergence_ratio)
         single_day_div, seven_day_div = self._divergence_metrics(now)
+
+        lp_ratio = base_price / quote_price if quote_price > 0 else Decimal("0")
 
         total_apy = self._effective_total_apy(analytics)
         reward_apy = self._effective_reward_apy(analytics)
@@ -256,7 +258,32 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         if amount0 <= 0 or amount1 <= 0:
             return Intent.hold(reason="Invalid deploy amounts from prices")
 
-        lower, upper = self._range_from_ratio(ratio)
+        lower, upper = self._range_from_ratio(lp_ratio)
+        try:
+            current_tick = int(getattr(analytics.value, "current_tick", 0) or 0)
+        except (TypeError, ValueError):
+            current_tick = 0
+        target_tick = self._price_ratio_to_tick(lp_ratio) if lp_ratio > 0 else 0
+
+        logger.info(
+            "LP sizing snapshot: base_balance_usd=%s quote_balance_usd=%s total_wallet_usd=%s deploy_usd=%s target_alloc_usd=%s cap_alloc_usd=%s",
+            str(base_usd),
+            str(quote_usd),
+            str(total_wallet_usd),
+            str(deploy_usd),
+            str(target_alloc_usd),
+            str(cap_alloc_usd),
+        )
+        logger.info(
+            "LP range snapshot: ratio_basis=base_over_quote divergence_ratio=%s lp_ratio=%s target_tick=%s current_tick=%s range_lower=%s range_upper=%s",
+            str(divergence_ratio),
+            str(lp_ratio),
+            target_tick,
+            current_tick,
+            str(lower),
+            str(upper),
+        )
+
         return Intent.lp_open(
             pool=self.pool,
             amount0=amount0,
@@ -279,8 +306,18 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
             half = deploy_usd / Decimal("2")
             amount0 = half / base_price if base_price > 0 else Decimal("0")
             amount1 = half / quote_price if quote_price > 0 else Decimal("0")
-            ratio = quote_price / base_price if base_price > 0 else Decimal("0")
-            lower, upper = self._range_from_ratio(ratio)
+            divergence_ratio = quote_price / base_price if base_price > 0 else Decimal("0")
+            lp_ratio = base_price / quote_price if quote_price > 0 else Decimal("0")
+            lower, upper = self._range_from_ratio(lp_ratio)
+            logger.info(
+                "Forced LP sizing snapshot: base_balance_usd=%s quote_balance_usd=%s total_wallet_usd=%s deploy_usd=%s divergence_ratio=%s lp_ratio=%s",
+                str(base_balance.balance_usd),
+                str(quote_balance.balance_usd),
+                str(total_wallet_usd),
+                str(deploy_usd),
+                str(divergence_ratio),
+                str(lp_ratio),
+            )
             return Intent.lp_open(
                 pool=self.pool,
                 amount0=amount0,
