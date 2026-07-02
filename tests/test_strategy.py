@@ -122,7 +122,21 @@ def test_redeploy_bootstrap_bypasses_entry_gates_once(strategy: UsdcVelvetSlipst
     assert second_intent.intent_type.value == "HOLD"
 
 
+def test_redeploy_bootstrap_bypasses_cooldown_once(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
+    strategy._last_exit_at = datetime.now(UTC)
+    strategy.observed_total_apy_pct = Decimal("20")
+    strategy.observed_reward_apy_pct = Decimal("20")
+    market = _market(usdc_balance_usd=Decimal("10000"), velvet_balance_usd=Decimal("10000"))
+
+    first_intent = strategy.decide(market)
+    second_intent = strategy.decide(market)
+
+    assert first_intent.intent_type.value == "LP_OPEN"
+    assert second_intent.intent_type.value == "HOLD"
+
+
 def test_entry_holds_on_cooldown(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
+    strategy._startup_open_attempted = True
     strategy._last_exit_at = datetime.now(UTC)
     market = _market()
 

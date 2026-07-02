@@ -201,15 +201,16 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
 
             return Intent.hold(reason="Position active; risk/exit guards not triggered")
 
-        if self._last_exit_at is not None:
+        startup_open_override = (
+            self.open_on_redeploy_if_no_position and not self._startup_open_attempted and not self._position_id
+        )
+        if startup_open_override:
+            self._startup_open_attempted = True
+            logger.info("Startup LP open override active: bypassing cooldown and entry gates for one opening attempt")
+        elif self._last_exit_at is not None:
             cooldown_end = self._last_exit_at + timedelta(hours=self.cooldown_after_exit_hours)
             if now < cooldown_end:
                 return Intent.hold(reason="Cooldown after exit active")
-
-        startup_open_override = self.open_on_redeploy_if_no_position and not self._startup_open_attempted
-        if startup_open_override:
-            self._startup_open_attempted = True
-            logger.info("Startup LP open override active: bypassing entry gates for one opening attempt")
 
         entry_gates_ok = all(
             [
