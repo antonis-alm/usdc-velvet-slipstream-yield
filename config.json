@@ -1,0 +1,62 @@
+{
+  "chain": "base",
+  "protocol": "aerodrome_slipstream",
+  "pool": "USDC/VELVET/1",
+  "pool_address": "0x6b0f53cbd9272d8117e9535fe25371dedf39a1be",
+  "base_token": "USDC",
+  "quote_token": "VELVET",
+  "entry": {
+    "min_total_apy_pct": 120,
+    "min_reward_apy_pct": 80,
+    "max_pool_tvl_usd": 20000000,
+    "min_pool_tvl_usd": 1000000
+  },
+  "sizing": {
+    "max_portfolio_allocation_pct": 100,
+    "target_initial_allocation_pct": 90,
+    "rebalance_band_pct": 5
+  },
+  "risk": {
+    "max_single_day_price_divergence_pct": 8,
+    "max_7d_price_divergence_pct": 18,
+    "max_apy_drawdown_pct": 70,
+    "max_safety_score_for_entry": 50,
+    "emergency_exit_on_reward_drop_hours": 24
+  },
+  "exit": {
+    "take_profit_reward_harvest_interval_hours": 12,
+    "exit_if_total_apy_below_pct": 35,
+    "exit_if_reward_apy_below_pct": 20,
+    "cooldown_after_exit_hours": 24
+  },
+  "range_width_pct": 10,
+  "max_swap_slippage": "0.01",
+  "min_trade_usd": 1,
+  "observed_total_apy_pct": 582161.07,
+  "observed_reward_apy_pct": 582159.17,
+  "observed_safety_score": 35,
+  "force_action": "",
+  "force_position_id": null,
+  "force_swap_from_token": "USDC",
+  "force_swap_to_token": "WETH",
+  "force_swap_amount_usd": "2",
+  "token_funding": [
+    {
+      "symbol": "USDC",
+      "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "amount": "8",
+      "amount_type": "usd"
+    },
+    {
+      "symbol": "VELVET",
+      "address": "0xbf927b841994731c573bdf09ceb0c6b0aa887cdd",
+      "amount": "8",
+      "amount_type": "usd"
+    }
+  ],
+  "anvil_funding": {
+    "ETH": 10,
+    "USDC": 20000,
+    "VELVET": 20000
+  }
+}
