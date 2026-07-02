@@ -24,6 +24,7 @@ def config() -> dict:
             "min_reward_apy_pct": 80,
             "max_pool_tvl_usd": 20_000_000,
             "min_pool_tvl_usd": 1_000_000,
+            "open_on_redeploy_if_no_position": True,
         },
         "sizing": {
             "max_portfolio_allocation_pct": 25,
@@ -41,7 +42,7 @@ def config() -> dict:
             "take_profit_reward_harvest_interval_hours": 12,
             "exit_if_total_apy_below_pct": 35,
             "exit_if_reward_apy_below_pct": 20,
-            "cooldown_after_exit_hours": 24,
+            "cooldown_after_exit_hours": 1,
         },
         "range_width_pct": 10,
         "max_swap_slippage": "0.01",
@@ -101,11 +102,24 @@ def test_entry_opens_lp_when_gates_pass(strategy: UsdcVelvetSlipstreamYieldStrat
 
 def test_entry_holds_on_apy_gate_fail(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy.observed_total_apy_pct = Decimal("20")
+    strategy._startup_open_attempted = True
     market = _market()
 
     intent = strategy.decide(market)
 
     assert intent.intent_type.value == "HOLD"
+
+
+def test_redeploy_bootstrap_bypasses_entry_gates_once(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
+    strategy.observed_total_apy_pct = Decimal("20")
+    strategy.observed_reward_apy_pct = Decimal("20")
+    market = _market(usdc_balance_usd=Decimal("10000"), velvet_balance_usd=Decimal("10000"))
+
+    first_intent = strategy.decide(market)
+    second_intent = strategy.decide(market)
+
+    assert first_intent.intent_type.value == "LP_OPEN"
+    assert second_intent.intent_type.value == "HOLD"
 
 
 def test_entry_holds_on_cooldown(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:

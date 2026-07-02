@@ -9,7 +9,8 @@
     "min_total_apy_pct": 120,
     "min_reward_apy_pct": 80,
     "max_pool_tvl_usd": 20000000,
-    "min_pool_tvl_usd": 1000000
+    "min_pool_tvl_usd": 1000000,
+    "open_on_redeploy_if_no_position": true
   },
   "sizing": {
     "max_portfolio_allocation_pct": 100,
@@ -27,7 +28,7 @@
     "take_profit_reward_harvest_interval_hours": 12,
     "exit_if_total_apy_below_pct": 35,
     "exit_if_reward_apy_below_pct": 20,
-    "cooldown_after_exit_hours": 24
+    "cooldown_after_exit_hours": 1
   },
   "range_width_pct": 10,
   "max_swap_slippage": "0.01",

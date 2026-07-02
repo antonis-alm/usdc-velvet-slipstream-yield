@@ -68,6 +68,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         self.min_reward_apy_pct = Decimal(str(cfg("entry.min_reward_apy_pct", 80)))
         self.min_pool_tvl_usd = Decimal(str(cfg("entry.min_pool_tvl_usd", 1_000_000)))
         self.max_pool_tvl_usd = Decimal(str(cfg("entry.max_pool_tvl_usd", 20_000_000)))
+        self.open_on_redeploy_if_no_position = bool(cfg("entry.open_on_redeploy_if_no_position", True))
 
         self.max_portfolio_allocation_pct = Decimal(str(cfg("sizing.max_portfolio_allocation_pct", 25)))
         self.target_initial_allocation_pct = Decimal(str(cfg("sizing.target_initial_allocation_pct", 15)))
@@ -103,6 +104,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
 
         self._position_id: str | None = None
         self._range_lower: Decimal | None = None
+        self._startup_open_attempted = False
         self._range_upper: Decimal | None = None
         self._last_harvest_at: datetime | None = None
         self._last_exit_at: datetime | None = None
@@ -204,6 +206,11 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
             if now < cooldown_end:
                 return Intent.hold(reason="Cooldown after exit active")
 
+        startup_open_override = self.open_on_redeploy_if_no_position and not self._startup_open_attempted
+        if startup_open_override:
+            self._startup_open_attempted = True
+            logger.info("Startup LP open override active: bypassing entry gates for one opening attempt")
+
         entry_gates_ok = all(
             [
                 total_apy >= self.min_total_apy_pct,
@@ -214,7 +221,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
                 seven_day_div <= self.max_7d_price_divergence_pct,
             ]
         )
-        if not entry_gates_ok:
+        if not entry_gates_ok and not startup_open_override:
             return Intent.hold(reason="Entry gates not satisfied")
 
         if total_wallet_usd < self.min_trade_usd * Decimal("2"):
@@ -468,6 +475,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
             "apy_peak_pct": str(self._apy_peak_pct) if self._apy_peak_pct is not None else None,
             "reward_below_since": self._reward_below_since.isoformat() if self._reward_below_since else None,
             "price_ratio_history": self._price_ratio_history,
+            "startup_open_attempted": self._startup_open_attempted,
         }
 
     def load_persistent_state(self, state):
@@ -488,6 +496,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         self._apy_peak_pct = Decimal(apy_peak) if apy_peak is not None else None
         self._reward_below_since = datetime.fromisoformat(reward_below) if reward_below else None
         self._price_ratio_history = list(state.get("price_ratio_history") or [])
+        self._startup_open_attempted = bool(state.get("startup_open_attempted", False))
 
     def get_open_positions(self):
         from almanak.framework.teardown import PositionInfo, PositionType, TeardownPositionSummary
