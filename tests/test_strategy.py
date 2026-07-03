@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -87,7 +88,11 @@ def _market(
     velvet_tb = SimpleNamespace(balance=velvet_balance, balance_usd=velvet_balance_usd)
     market.balance.side_effect = lambda token: usdc_tb if token == "USDC" else velvet_tb
 
-    envelope = SimpleNamespace(value=SimpleNamespace(fee_apy=fee_apy, tvl_usd=tvl_usd))
+    ratio = usdc_price / velvet_price if velvet_price > 0 else Decimal("0")
+    raw_ratio = ratio * (Decimal(10) ** 12)
+    tick = int(math.log(max(float(raw_ratio), 1e-18)) / math.log(1.0001))
+
+    envelope = SimpleNamespace(value=SimpleNamespace(fee_apy=fee_apy, tvl_usd=tvl_usd, current_tick=tick))
     market.pool_analytics.return_value = envelope
     return market
 

@@ -117,7 +117,6 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
 
         try:
             base_price = Decimal(str(market.price(self.base_token)))
-            quote_price = Decimal(str(market.price(self.quote_token)))
             base_balance = market.balance(self.base_token)
             quote_balance = market.balance(self.quote_token)
             analytics = market.pool_analytics(
@@ -125,6 +124,11 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
                 chain=self.chain,
                 protocol=self.protocol,
             )
+            current_tick = int(getattr(analytics.value, "current_tick", 0) or 0)
+            lp_ratio = self._tick_to_price_ratio(current_tick)
+            if lp_ratio <= 0:
+                return Intent.hold(reason="Pool price unavailable from current_tick")
+            quote_price = base_price / lp_ratio
         except (
             PriceUnavailableError,
             PoolAnalyticsUnavailableError,
@@ -139,8 +143,6 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         divergence_ratio = quote_price / base_price if base_price > 0 else Decimal("0")
         self._record_ratio(now, divergence_ratio)
         single_day_div, seven_day_div = self._divergence_metrics(now)
-
-        lp_ratio = base_price / quote_price if quote_price > 0 else Decimal("0")
 
         total_apy = self._effective_total_apy(analytics)
         reward_apy = self._effective_reward_apy(analytics)
@@ -353,7 +355,16 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         action = self.force_action
         if action == "open":
             base_price = Decimal(str(market.price(self.base_token)))
-            quote_price = Decimal(str(market.price(self.quote_token)))
+            analytics = market.pool_analytics(
+                self.pool_address,
+                chain=self.chain,
+                protocol=self.protocol,
+            )
+            current_tick = int(getattr(analytics.value, "current_tick", 0) or 0)
+            lp_ratio = self._tick_to_price_ratio(current_tick)
+            if lp_ratio <= 0:
+                raise ValueError("Pool price unavailable from current_tick")
+            quote_price = base_price / lp_ratio
             base_balance = market.balance(self.base_token)
             quote_balance = market.balance(self.quote_token)
             total_wallet_usd = Decimal(str(base_balance.balance_usd)) + Decimal(str(quote_balance.balance_usd))
@@ -362,7 +373,6 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
             amount0 = half / base_price if base_price > 0 else Decimal("0")
             amount1 = half / quote_price if quote_price > 0 else Decimal("0")
             divergence_ratio = quote_price / base_price if base_price > 0 else Decimal("0")
-            lp_ratio = base_price / quote_price if quote_price > 0 else Decimal("0")
             lower, upper = self._range_from_ratio(lp_ratio)
             logger.info(
                 "Forced LP sizing snapshot: base_balance_usd=%s quote_balance_usd=%s total_wallet_usd=%s deploy_usd=%s divergence_ratio=%s lp_ratio=%s",
@@ -437,6 +447,14 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         raw_ratio = ratio * (Decimal(10) ** decimal_adjust)
         raw_ratio_float = max(float(raw_ratio), 1e-18)
         return int(math.log(raw_ratio_float) / math.log(1.0001))
+
+    def _tick_to_price_ratio(self, tick: int) -> Decimal:
+        decimal_adjust = self.quote_token_decimals - self.base_token_decimals
+        raw_ratio = Decimal(str(pow(1.0001, tick)))
+        scale = Decimal(10) ** decimal_adjust
+        if scale <= 0:
+            return Decimal("0")
+        return raw_ratio / scale
 
     def _record_ratio(self, now: datetime, ratio: Decimal) -> None:
         self._price_ratio_history.append({"ts": now.isoformat(), "ratio": str(ratio)})
