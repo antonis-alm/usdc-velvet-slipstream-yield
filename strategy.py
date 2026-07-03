@@ -63,6 +63,9 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         self.min_pool_tvl_usd = Decimal(str(cfg("entry.min_pool_tvl_usd", 1_000_000)))
         self.max_pool_tvl_usd = Decimal(str(cfg("entry.max_pool_tvl_usd", 20_000_000)))
         self.open_on_redeploy_if_no_position = bool(cfg("entry.open_on_redeploy_if_no_position", True))
+        self.top_up_on_redeploy_with_active_position = bool(
+            cfg("entry.top_up_on_redeploy_with_active_position", True)
+        )
 
         self.max_portfolio_allocation_pct = Decimal(str(cfg("sizing.max_portfolio_allocation_pct", 25)))
         self.target_initial_allocation_pct = Decimal(str(cfg("sizing.target_initial_allocation_pct", 15)))
@@ -99,6 +102,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         self._position_id: str | None = None
         self._range_lower: Decimal | None = None
         self._startup_open_attempted = False
+        self._startup_top_up_attempted = False
         self._range_upper: Decimal | None = None
         self._last_harvest_at: datetime | None = None
         self._last_exit_at: datetime | None = None
@@ -145,7 +149,29 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
 
         total_wallet_usd = Decimal(str(base_balance.balance_usd)) + Decimal(str(quote_balance.balance_usd))
 
+        startup_top_up_override = (
+            self.top_up_on_redeploy_with_active_position
+            and not self._startup_top_up_attempted
+            and bool(self._position_id)
+        )
+
         if self._position_id:
+            if startup_top_up_override:
+                self._startup_top_up_attempted = True
+                logger.info("Startup LP top-up override active: opening one additional LP position on redeploy")
+                top_up_intent = self._build_lp_open_intent(
+                    base_balance=base_balance,
+                    quote_balance=quote_balance,
+                    base_price=base_price,
+                    quote_price=quote_price,
+                    divergence_ratio=divergence_ratio,
+                    lp_ratio=lp_ratio,
+                    total_wallet_usd=total_wallet_usd,
+                    analytics=analytics,
+                )
+                if top_up_intent is not None:
+                    return top_up_intent
+
             harvest_due = self._last_harvest_at is None or (
                 now - self._last_harvest_at >= timedelta(hours=self.take_profit_reward_harvest_interval_hours)
             )
@@ -222,11 +248,38 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         if total_wallet_usd < self.min_trade_usd * Decimal("2"):
             return Intent.hold(reason="Insufficient capital for LP deployment")
 
+        open_intent = self._build_lp_open_intent(
+            base_balance=base_balance,
+            quote_balance=quote_balance,
+            base_price=base_price,
+            quote_price=quote_price,
+            divergence_ratio=divergence_ratio,
+            lp_ratio=lp_ratio,
+            total_wallet_usd=total_wallet_usd,
+            analytics=analytics,
+        )
+        if open_intent is None:
+            return Intent.hold(reason="Deployment size below min_trade_usd threshold")
+
+        return open_intent
+
+    def _build_lp_open_intent(
+        self,
+        *,
+        base_balance: Any,
+        quote_balance: Any,
+        base_price: Decimal,
+        quote_price: Decimal,
+        divergence_ratio: Decimal,
+        lp_ratio: Decimal,
+        total_wallet_usd: Decimal,
+        analytics: Any,
+    ) -> Intent | None:
         target_alloc_usd = total_wallet_usd * self.target_initial_allocation_pct / Decimal("100")
         cap_alloc_usd = total_wallet_usd * self.max_portfolio_allocation_pct / Decimal("100")
         deploy_usd = min(target_alloc_usd, cap_alloc_usd, total_wallet_usd)
         if deploy_usd < self.min_trade_usd * Decimal("2"):
-            return Intent.hold(reason="Deployment size below min_trade_usd threshold")
+            return None
 
         base_usd = Decimal(str(base_balance.balance_usd))
         quote_usd = Decimal(str(quote_balance.balance_usd))
@@ -258,7 +311,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         amount1 = half_deploy_usd / quote_price if quote_price > 0 else Decimal("0")
 
         if amount0 <= 0 or amount1 <= 0:
-            return Intent.hold(reason="Invalid deploy amounts from prices")
+            return None
 
         lower, upper = self._range_from_ratio(lp_ratio)
         try:
@@ -471,6 +524,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
             "reward_below_since": self._reward_below_since.isoformat() if self._reward_below_since else None,
             "price_ratio_history": self._price_ratio_history,
             "startup_open_attempted": self._startup_open_attempted,
+            "startup_top_up_attempted": self._startup_top_up_attempted,
         }
 
     def load_persistent_state(self, state):
@@ -492,6 +546,7 @@ class UsdcVelvetSlipstreamYieldStrategy(IntentStrategy):
         self._reward_below_since = datetime.fromisoformat(reward_below) if reward_below else None
         self._price_ratio_history = list(state.get("price_ratio_history") or [])
         self._startup_open_attempted = bool(state.get("startup_open_attempted", False))
+        self._startup_top_up_attempted = bool(state.get("startup_top_up_attempted", False))
 
     def get_open_positions(self):
         from almanak.framework.teardown import PositionInfo, PositionType, TeardownPositionSummary

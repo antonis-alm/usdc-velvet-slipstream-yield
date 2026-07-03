@@ -26,6 +26,7 @@ def config() -> dict:
             "max_pool_tvl_usd": 20_000_000,
             "min_pool_tvl_usd": 1_000_000,
             "open_on_redeploy_if_no_position": True,
+            "top_up_on_redeploy_with_active_position": True,
         },
         "sizing": {
             "max_portfolio_allocation_pct": 25,
@@ -156,8 +157,21 @@ def test_entry_rebalances_with_swap_when_inventory_skewed(strategy: UsdcVelvetSl
     assert intent.to_token == "VELVET"
 
 
+def test_redeploy_top_up_with_active_position_opens_once(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
+    strategy._position_id = "12345"
+    strategy._last_harvest_at = datetime.now(UTC)
+    market = _market(usdc_balance_usd=Decimal("10000"), velvet_balance_usd=Decimal("10000"))
+
+    first_intent = strategy.decide(market)
+    second_intent = strategy.decide(market)
+
+    assert first_intent.intent_type.value == "LP_OPEN"
+    assert second_intent.intent_type.value == "HOLD"
+
+
 def test_open_position_harvests_on_interval(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy._position_id = "12345"
+    strategy._startup_top_up_attempted = True
     strategy._last_harvest_at = datetime.now(UTC) - timedelta(hours=13)
     market = _market()
 
@@ -169,6 +183,7 @@ def test_open_position_harvests_on_interval(strategy: UsdcVelvetSlipstreamYieldS
 
 def test_open_position_exits_on_reward_floor(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy._position_id = "12345"
+    strategy._startup_top_up_attempted = True
     strategy._last_harvest_at = datetime.now(UTC)
     strategy.observed_reward_apy_pct = Decimal("10")
     strategy.observed_total_apy_pct = Decimal("100")
@@ -181,6 +196,7 @@ def test_open_position_exits_on_reward_floor(strategy: UsdcVelvetSlipstreamYield
 
 def test_open_position_exits_on_apy_drawdown(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy._position_id = "12345"
+    strategy._startup_top_up_attempted = True
     strategy._last_harvest_at = datetime.now(UTC)
     strategy._apy_peak_pct = Decimal("100")
     strategy.observed_total_apy_pct = Decimal("20")
@@ -194,6 +210,7 @@ def test_open_position_exits_on_apy_drawdown(strategy: UsdcVelvetSlipstreamYield
 
 def test_open_position_exits_on_divergence_guard(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy._position_id = "12345"
+    strategy._startup_top_up_attempted = True
     strategy._last_harvest_at = datetime.now(UTC)
     strategy.observed_total_apy_pct = Decimal("200")
     strategy.observed_reward_apy_pct = Decimal("200")
@@ -208,6 +225,7 @@ def test_open_position_exits_on_divergence_guard(strategy: UsdcVelvetSlipstreamY
 
 def test_open_position_exits_on_emergency_reward_drop_duration(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy._position_id = "12345"
+    strategy._startup_top_up_attempted = True
     strategy._last_harvest_at = datetime.now(UTC)
     strategy.observed_total_apy_pct = Decimal("200")
     strategy.observed_reward_apy_pct = Decimal("50")
@@ -221,6 +239,7 @@ def test_open_position_exits_on_emergency_reward_drop_duration(strategy: UsdcVel
 
 def test_open_position_holds_when_guards_not_triggered(strategy: UsdcVelvetSlipstreamYieldStrategy) -> None:
     strategy._position_id = "12345"
+    strategy._startup_top_up_attempted = True
     strategy._last_harvest_at = datetime.now(UTC)
     strategy.observed_total_apy_pct = Decimal("200")
     strategy.observed_reward_apy_pct = Decimal("200")
